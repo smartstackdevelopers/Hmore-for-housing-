@@ -1,0 +1,60 @@
+# dependencies
+node_modules/
+.venv/
+venv/
+
+# env / secrets
+.env
+.env*.local
+!.env.example
+!**/.env.production.example
+room-ready/google-play-service-account.json
+room-ready/*.p12
+room-ready/*.jks
+room-ready/*.keystore
+
+# builds
+dist/
+build/
+.next/
+.expo/
+web-build/
+*.tsbuildinfo
+playwright-report/
+test-results/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.egg-info/
+
+# databases & uploads
+*.db
+*.db-journal
+api/uploads/*
+!api/uploads/.gitkeep
+apps/api/.hmore-private-storage/
+apps/api/.hmore-backups/
+.hmore-backups/
+api/src/generated/prisma
+
+# terraform (never commit state or local secrets)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+infra/aws/terraform/**/backend.tf
+
+# os / misc
+.DS_Store
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.pem
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+.kotlin/
+.metro-health-check*

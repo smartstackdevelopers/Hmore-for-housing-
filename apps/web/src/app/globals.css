@@ -1,0 +1,89 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  min-height: 100%;
+}
+
+@layer base {
+  :root {
+    --hm-primary: #1d4ed8;
+    --hm-primary-600: #2563eb;
+    --hm-primary-soft: #eff6ff;
+    --hm-navy: #172554;
+    --hm-bg: #f3f7fd;
+    --hm-border: #dfe6f1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--hm-primary);
+    outline-offset: 2px;
+  }
+
+  /* Baseline for legacy pages that render bare elements; utilities still override. */
+  main table th {
+    @apply text-xs font-semibold uppercase tracking-wide text-slate-500;
+  }
+
+  main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  main select,
+  main textarea {
+    @apply rounded-lg border-slate-300 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  .skip-link {
+    @apply fixed left-4 top-4 z-[100] -translate-y-32 rounded-md bg-white px-4 py-2 text-sm font-semibold text-forest-900 shadow-md ring-2 ring-teal-700 transition-transform focus:translate-y-0 focus:outline-none;
+  }
+
+  .sr-only {
+    @apply absolute m-[-1px] h-px w-px overflow-hidden border-0 p-0 whitespace-nowrap;
+    clip: rect(0, 0, 0, 0);
+  }
+}
+
+/* Support audit pack: print only the pack, not the dashboard shell. */
+.print-only {
+  display: none;
+}
+
+@media print {
+  body:has(#audit-pack) * {
+    visibility: hidden;
+  }
+  body:has(#audit-pack) #audit-pack,
+  body:has(#audit-pack) #audit-pack * {
+    visibility: visible;
+  }
+  body:has(#audit-pack) #audit-pack {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+  #audit-pack .no-print {
+    display: none;
+  }
+  #audit-pack .print-only {
+    display: inline;
+  }
+  #audit-pack .pack-resident {
+    break-before: page;
+  }
+}
