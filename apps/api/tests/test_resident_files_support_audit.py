@@ -392,10 +392,42 @@ def test_resident_file_flow_and_access(db_session, unique_suffix: str) -> None:
     assert audit["summary"]["current"] == 1 and audit["summary"]["former"] == 1
     assert audit["summary"]["overall"] == "RED"
 
+    from app.db.models.scheduling import TenantVisit
+
+    now = datetime.now(timezone.utc)
+    db_session.add_all(
+        [
+            TenantVisit(
+                organisation_id=org.id,
+                tenant_id=resident.id,
+                assigned_staff_user_id=users["worker"].id,
+                scheduled_at=now - timedelta(days=10),
+                completed_at=now - timedelta(days=10),
+                purpose="Budgeting support",
+                outcome="Set up a weekly budget",
+                status="completed",
+            ),
+            TenantVisit(  # older than six months: not in the pack
+                organisation_id=org.id,
+                tenant_id=resident.id,
+                assigned_staff_user_id=users["worker"].id,
+                scheduled_at=now - timedelta(days=400),
+                completed_at=now - timedelta(days=400),
+                purpose="Old session",
+                status="completed",
+            ),
+        ]
+    )
+    db_session.flush()
+
     pack = rf.audit_pack(db_session, admin, prop.id)
     jordan = pack["residents"][0]
     assert [r["form_code"] for r in jordan["records"]] == ["WR-3"]
     assert jordan["records"][0]["fields"]
+    linked = {section["code"]: section["entries"] for section in jordan["linked"]}
+    assert list(linked) == ["WR-11", "WR-12", "WR-13", "WR-14", "WR-15"]
+    assert [e["title"] for e in linked["WR-13"]] == ["Budgeting support"]
+    assert {"label": "Outcome", "value": "Set up a weekly budget"} in linked["WR-13"][0]["fields"]
 
     mine = rf.caseload_residents(db_session, worker)
     assert [r["name"] for r in mine] == ["Jordan Example"]
@@ -453,6 +485,36 @@ def test_resident_scans_hidden_from_generic_files(db_session, unique_suffix: str
 
     meta, data = rf.download_scan(db_session, admin, resident.id, uuid.UUID(record["id"]))
     assert data == pdf and meta.id == file_id
+
+    # Audit scans ZIP: one folder per resident, the scan named after its form.
+    import io
+    import zipfile
+
+    from app.db.models import Property
+
+    prop = Property(
+        organisation_id=org.id,
+        name="16 Moor Lane",
+        address_line1="16 Moor Lane",
+        city="Leeds",
+        postcode="LS1 1AA",
+        status=RecordStatus.ACTIVE,
+    )
+    db_session.add(prop)
+    db_session.flush()
+    resident.assigned_property_id = prop.id
+    db_session.flush()
+    zip_name, blob, count = rf.audit_scans_zip(db_session, admin, prop.id)
+    assert count == 1 and zip_name.endswith(".zip")
+    with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+        names = zf.namelist()
+        assert "00 Index.txt" in names
+        scan_name = next(n for n in names if n.endswith(".pdf"))
+        assert scan_name.startswith("01 Robin/WR-2 Excluded Licence Agreement - ")
+        assert zf.read(scan_name) == pdf
+    worker_ctx = _ctx(HMoreRole.SUPPORT_WORKER, org.id, admin_user.id)
+    with pytest.raises(HTTPException):
+        rf.audit_scans_zip(db_session, worker_ctx, prop.id)
 
     cleared = rf.delete_scan(db_session, admin, resident.id, uuid.UUID(record["id"]))
     assert cleared["scan"] is None

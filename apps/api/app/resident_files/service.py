@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import io
+import re
 import uuid
+import zipfile
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -25,10 +28,12 @@ from app.resident_files.access import (
     require_audit_access,
 )
 from app.resident_files.audit import assess, load_snapshots
+from app.resident_files.evidence import load_linked_evidence
 from app.resident_files.catalogue import (
     FORM_MAP,
     FORMER_RESIDENT_MONTHS,
     FORMS,
+    SESSION_LOOKBACK_MONTHS,
     FormDef,
     get_storable_form,
 )
@@ -528,6 +533,100 @@ def list_audit_properties(session: Session, ctx: OrganisationContext, *, today: 
     return out
 
 
+_SCAN_EXT = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+_UNSAFE_NAME = re.compile(r"[^A-Za-z0-9 .,()'&-]+")
+
+
+def _safe_name(text: str, limit: int = 80) -> str:
+    cleaned = _UNSAFE_NAME.sub(" ", text)
+    return re.sub(r"\s+", " ", cleaned).strip()[:limit] or "file"
+
+
+def audit_scans_zip(
+    session: Session,
+    ctx: OrganisationContext,
+    property_id: uuid.UUID,
+    *,
+    today: date | None = None,
+) -> tuple[str, bytes, int]:
+    """Every signed scan for the property's audit residents, one folder per resident.
+
+    Returns (zip filename, zip bytes, number of scans).
+    """
+    require_audit_access(ctx)
+    prop = get_property_or_404(session, ctx, property_id)
+    today = today or date.today()
+    tenants = _audit_tenants(session, ctx, prop.id, today)
+    tenants.sort(key=lambda t: (t.move_out_date is not None, (t.full_name or t.preferred_name).lower()))
+    ids = [t.id for t in tenants]
+    rows = (
+        list(
+            session.scalars(
+                select(ResidentFileRecord).where(
+                    ResidentFileRecord.organisation_id == ctx.organisation_id,
+                    ResidentFileRecord.tenant_id.in_(ids),
+                    ResidentFileRecord.scan_file_id.is_not(None),
+                )
+            )
+        )
+        if ids
+        else []
+    )
+    order = {f.code: i for i, f in enumerate(FORMS)}
+    by_tenant: dict[uuid.UUID, list[ResidentFileRecord]] = {t.id: [] for t in tenants}
+    for r in sorted(rows, key=lambda r: (order.get(r.form_code, 99), r.record_date)):
+        by_tenant[r.tenant_id].append(r)
+
+    buf = io.BytesIO()
+    index = [
+        f"Signed scans - {prop.name}",
+        f"Prepared {today.strftime('%d %b %Y')}. Confidential: personal data (UK GDPR). Keep secure.",
+        "",
+    ]
+    count = 0
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for n, t in enumerate(tenants, start=1):
+            name = t.full_name or t.preferred_name
+            status_note = "current" if t.move_out_date is None else f"left {t.move_out_date.isoformat()}"
+            folder = f"{n:02d} {_safe_name(name, 60)}"
+            index.append(f"{folder} ({status_note})")
+            if not by_tenant[t.id]:
+                index.append("    no signed scans on file")
+            used: set[str] = set()
+            for r in by_tenant[t.id]:
+                try:
+                    meta, data = file_service.download_file(session, ctx, r.scan_file_id, allow_protected=True)
+                except HTTPException:
+                    index.append(f"    {r.form_code}: scan missing from storage")
+                    continue
+                if meta.resource_type != SCAN_RESOURCE_TYPE or meta.resource_id != str(r.id):
+                    continue
+                form = FORM_MAP.get(r.form_code)
+                ext = _SCAN_EXT.get(meta.content_type, "bin")
+                base = _safe_name(f"{r.form_code} {form.title if form else ''} - {r.record_date.isoformat()}")
+                filename, k = f"{base}.{ext}", 2
+                while filename in used:
+                    filename, k = f"{base} ({k}).{ext}", k + 1
+                used.add(filename)
+                zf.writestr(f"{folder}/{filename}", data)
+                index.append(f"    {filename}")
+                count += 1
+        index += ["", f"{count} scan(s) in total."]
+        zf.writestr("00 Index.txt", "\r\n".join(index))
+
+    _log(
+        session,
+        ctx,
+        action=audit_events.SUPPORT_AUDIT_SCANS,
+        resource_type="property",
+        resource_id=prop.id,
+        summary="Downloaded signed scans for support audit",
+        metadata={"residents": len(tenants), "scans": count},
+    )
+    zip_name = f"Signed scans - {_safe_name(prop.name, 60)} - {today.isoformat()}.zip"
+    return zip_name, buf.getvalue(), count
+
+
 def caseload_residents(session: Session, ctx: OrganisationContext, *, today: date | None = None) -> list[dict[str, Any]]:
     """Residents on the support worker's active caseload, with their audit rating."""
     if ctx.role != HMoreRole.SUPPORT_WORKER:
@@ -600,13 +699,29 @@ def audit_pack(
         view["fields"] = form.schema()["fields"] if form else []
         by_tenant[r.tenant_id].append(view)
 
+    evidence = load_linked_evidence(
+        session,
+        ctx.organisation_id,
+        ids,
+        sessions_since=months_before(today, SESSION_LOOKBACK_MONTHS + FORMER_RESIDENT_MONTHS),
+    )
+
     residents = []
     for t, snap in zip(tenants, snaps):
+        # Sessions and contact logs: the six months up to today, or up to move-out for former residents.
+        window_start = months_before(t.move_out_date or today, SESSION_LOOKBACK_MONTHS).isoformat()
+        linked = []
+        for code in ("WR-11", "WR-12", "WR-13", "WR-14", "WR-15"):
+            entries = evidence.get(t.id, {}).get(code, [])
+            if code in {"WR-13", "WR-14"}:
+                entries = [e for e in entries if e["date"] and e["date"] >= window_start]
+            linked.append({"code": code, "title": FORM_MAP[code].title, "entries": entries})
         residents.append(
             {
                 "resident": _tenant_view(t),
                 "audit": assess(snap, today),
                 "records": by_tenant[t.id],
+                "linked": linked,
             }
         )
     residents.sort(key=lambda r: (not r["audit"]["current"], r["resident"]["name"].lower()))

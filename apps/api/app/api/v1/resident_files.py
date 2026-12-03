@@ -155,6 +155,25 @@ def property_audit(
     return rf_service.property_audit(session, org, property_id)
 
 
+@router.get("/support-audit/properties/{property_id}/scans")
+def audit_scans(
+    property_id: uuid.UUID,
+    org: OrganisationContext = Depends(get_organisation_context),
+    session: Session = Depends(get_session),
+) -> Response:
+    filename, data, count = rf_service.audit_scans_zip(session, org, property_id)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
+            "X-Scan-Count": str(count),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @router.get("/support-audit/properties/{property_id}/pack")
 def audit_pack(
     property_id: uuid.UUID,

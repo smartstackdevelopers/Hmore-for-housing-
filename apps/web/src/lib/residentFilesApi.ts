@@ -107,7 +107,19 @@ export type AuditPack = {
   property: PropertyRef;
   as_of: string;
   summary: AuditSummary;
-  residents: { resident: ResidentFile["resident"]; audit: ResidentAudit; records: ResidentRecord[] }[];
+  residents: {
+    resident: ResidentFile["resident"];
+    audit: ResidentAudit;
+    records: ResidentRecord[];
+    linked: LinkedSection[];
+  }[];
+};
+
+/** WR-11 ... WR-15 records printed from support plans, reviews, visits, daily logs and incidents. */
+export type LinkedSection = {
+  code: string;
+  title: string;
+  entries: { date: string | null; title: string; fields: { label: string; value: string }[] }[];
 };
 
 export type CaseloadResident = {
