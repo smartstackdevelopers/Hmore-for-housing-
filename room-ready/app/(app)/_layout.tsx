@@ -65,6 +65,10 @@ export default function AppLayout() {
         <Stack.Screen name="staff/occupancy" options={{ ...headerOptions, headerShown: true, title: 'Occupancy surveys' }} />
         <Stack.Screen name="staff/approvals" options={{ ...headerOptions, headerShown: true, title: 'Approvals' }} />
         <Stack.Screen name="staff/safeguarding-alerts" options={{ ...headerOptions, headerShown: true, title: 'Safeguarding' }} />
+        <Stack.Screen name="staff/support-audit/index" options={{ ...headerOptions, headerShown: true, title: 'Support audit' }} />
+        <Stack.Screen name="staff/support-audit/property/[propertyId]" options={{ ...headerOptions, headerShown: true, title: 'Property audit' }} />
+        <Stack.Screen name="staff/support-audit/resident/[tenantId]" options={{ ...headerOptions, headerShown: true, title: 'Resident file' }} />
+        <Stack.Screen name="staff/support-audit/record" options={{ ...headerOptions, headerShown: true, title: 'Form' }} />
         <Stack.Screen name="staff/case/[tenantId]" options={{ ...headerOptions, headerShown: true, title: 'Tenant' }} />
         <Stack.Screen name="staff/incident/[id]" options={{ ...headerOptions, headerShown: true, title: 'Incident' }} />
         <Stack.Screen name="staff/work-order/[id]" options={{ ...headerOptions, headerShown: true, title: 'Work order' }} />

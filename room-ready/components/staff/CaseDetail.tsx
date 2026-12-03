@@ -59,6 +59,13 @@ export function CaseDetail() {
       <FactGrid items={facts} />
       <Timeline items={timeline} />
       <Button title="Add daily log" onPress={() => router.push('/(app)/(tabs)/notes')} fullWidth />
+      <Button
+        title="Resident file (support audit)"
+        variant="outline"
+        onPress={() => router.push({ pathname: '/(app)/staff/support-audit/resident/[tenantId]', params: { tenantId } })}
+        fullWidth
+        style={{ marginTop: 10 }}
+      />
     </StaffPage>
   );
 }

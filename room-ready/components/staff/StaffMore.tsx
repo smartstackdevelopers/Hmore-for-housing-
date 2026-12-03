@@ -31,7 +31,8 @@ type Row = {
     | '/(app)/staff/tasks'
     | '/(app)/staff/incidents'
     | '/(app)/staff/occupancy'
-    | '/(app)/staff/approvals';
+    | '/(app)/staff/approvals'
+    | '/(app)/staff/support-audit';
 };
 
 export function StaffMore() {
@@ -55,6 +56,13 @@ export function StaffMore() {
   }
   if (support) {
     work.push(
+      {
+        key: 'support-audit',
+        title: 'Support audit',
+        detail: 'Resident files and WR forms',
+        icon: 'shield-checkmark-outline',
+        href: '/(app)/staff/support-audit',
+      },
       { key: 'visits', title: 'Visits', icon: 'walk-outline', href: '/(app)/staff/visits' },
       { key: 'handovers', title: 'Handovers', icon: 'swap-horizontal-outline', href: '/(app)/staff/handovers' },
       { key: 'tasks', title: 'Tasks', icon: 'checkbox-outline', href: '/(app)/staff/tasks' },
